@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Casdoor Login</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        button { padding: 10px 15px; margin-right: 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+<h2>Casdoor Login (Token in Cookie)</h2>
+
+<div>
+    <button onclick="window.location.href='/login'">Login with Casdoor</button>
+    <button onclick="window.location.href='/user-info'">Get User Info</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.5/dist/protobuf.min.js"></script>
+
+<div style="margin-top: 30px; padding: 20px; border: 2px solid #4CAF50; border-radius: 8px; width: 400px;">
+    <h3> Оформлення підписки </h3>
+
+    <button id="wsConnectBtn" onclick="connectWs()" style="margin-bottom: 10px;">1. Підключити WebSocket</button><br>
+    <button id="subBtcBtn" onclick="subscribe('BTCUSDT')" disabled>Підписатися на Bitcoin (BTC)</button>
+    <button id="subEthBtn" onclick="subscribe('ETHUSDT')" disabled>Підписатися на Ethereum (ETH)</button>
+
+    <div style="margin-top: 20px; font-family: monospace; font-size: 20px;">
+        <div>BTC: <span id="price-BTCUSDT" style="color: blue;">---</span></div>
+        <div style="margin-top: 10px;">ETH: <span id="price-ETHUSDT" style="color: purple;">---</span></div>
+    </div>
+</div>
+
+<script>
+    let ws;
+    let CryptoUpdate;
+
+    // 1. Оголошуємо нашу Protobuf схему прямо в JavaScript
+    const protoStr = `
+syntax = "proto3";
+message CryptoUpdate {
+  string symbol = 1;
+  string price = 2;
+}
+`;
+    // Парсимо схему
+    const root = protobuf.parse(protoStr).root;
+    CryptoUpdate = root.lookupType("CryptoUpdate");
+
+    function connectWs() {
+        // ВАЖЛИВО: підключаємось через захищений WSS (TLS)
+        const host = window.location.host;
+        ws = new WebSocket(`wss://${host}/ws/crypto`);
+
+        // Вказуємо, що очікуємо бінарні дані (не текст!)
+        ws.binaryType = "arraybuffer";
+
+        ws.onopen = function() {
+            console.log("WebSocket успішно підключено!");
+            document.getElementById("wsConnectBtn").innerText = "Підключено ✅";
+            document.getElementById("wsConnectBtn").disabled = true;
+
+            // Розблоковуємо кнопки підписки
+            document.getElementById("subBtcBtn").disabled = false;
+            document.getElementById("subEthBtn").disabled = false;
+        };
+
+        ws.onmessage = function(event) {
+            // 2. Декодуємо бінарне повідомлення з Protobuf
+            const buffer = new Uint8Array(event.data);
+            const decodedMessage = CryptoUpdate.decode(buffer);
+
+            // 3. Відображаємо ціну
+            const symbol = decodedMessage.symbol;
+            // Округлюємо до 2 знаків після коми
+            const price = parseFloat(decodedMessage.price).toFixed(2);
+
+            document.getElementById(`price-${symbol}`).innerText = price + " $";
+        };
+
+        ws.onerror = function(error) {
+            console.error("Помилка WebSocket.", error);
+            alert("Помилка підключення! Можливо, ви не авторизовані. Зробіть Login спочатку.");
+        };
+    }
+
+    function subscribe(symbol) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            // Відправляємо текстову команду на сервер (наш бекенд її розпізнає)
+            ws.send("SUBSCRIBE:" + symbol);
+            console.log("Підписано на " + symbol);
+        }
+    }
+</script>
+</body>
+</html>

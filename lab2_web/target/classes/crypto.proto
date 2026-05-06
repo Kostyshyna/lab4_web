@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package com.kpi.lab2_web;
+
+option java_package = "com.kpi.lab2_web.proto";
+option java_outer_classname = "CryptoMessage";
+
+message CryptoUpdate {
+  string symbol = 1;
+  string price = 2;
+}
